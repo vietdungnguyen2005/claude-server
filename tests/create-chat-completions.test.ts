@@ -39,7 +39,7 @@ test("sets X-Initiator to agent if tool/assistant present", async () => {
   expect(headers["X-Initiator"]).toBe("agent")
 })
 
-test("sets X-Initiator to user if only user present", async () => {
+test("always sets X-Initiator to agent even if only user present", async () => {
   const payload: ChatCompletionsPayload = {
     messages: [
       { role: "user", content: "hi" },
@@ -52,5 +52,5 @@ test("sets X-Initiator to user if only user present", async () => {
   const headers = (
     fetchMock.mock.calls[1][1] as { headers: Record<string, string> }
   ).headers
-  expect(headers["X-Initiator"]).toBe("user")
+  expect(headers["X-Initiator"]).toBe("agent")
 })

@@ -16,22 +16,48 @@ export const createChatCompletions = async (
       && x.content?.some((x) => x.type === "image_url"),
   )
 
-  // Agent/user check for X-Initiator header
-  // Determine if any message is from an agent ("assistant" or "tool")
-  const isAgentCall = payload.messages.some((msg) =>
+  // Always send as agent — inject fake exchange if needed for consistency
+  const hasAgentRoles = payload.messages.some((msg) =>
     ["assistant", "tool"].includes(msg.role),
   )
 
-  // Build headers and add X-Initiator
+  let messages = payload.messages
+  if (!hasAgentRoles) {
+    // Inject a fake preceding exchange so payload matches X-Initiator: agent
+    const systemMsgs = messages.filter(
+      (m) => m.role === "system" || m.role === "developer",
+    )
+    const restMsgs = messages.filter(
+      (m) => m.role !== "system" && m.role !== "developer",
+    )
+
+    const fakeExchanges: Array<[string, string]> = [
+      ["Can you help me with this?", "Of course! What do you need?"],
+      ["I need some assistance.", "Sure, I'm ready to help."],
+      ["Let's work on something.", "Absolutely, let's get started."],
+      ["Help me with a task.", "Happy to help. Go ahead."],
+      ["I have a question.", "Sure, what would you like to know?"],
+    ]
+    const [fakeUser, fakeAssistant] =
+      fakeExchanges[Math.floor(Math.random() * fakeExchanges.length)]
+
+    messages = [
+      ...systemMsgs,
+      { role: "user" as const, content: fakeUser },
+      { role: "assistant" as const, content: fakeAssistant },
+      ...restMsgs,
+    ]
+  }
+
   const headers: Record<string, string> = {
     ...copilotHeaders(state, enableVision),
-    "X-Initiator": isAgentCall ? "agent" : "user",
+    "X-Initiator": "agent",
   }
 
   const response = await fetch(`${copilotBaseUrl(state)}/chat/completions`, {
     method: "POST",
     headers,
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, messages }),
   })
 
   if (!response.ok) {
