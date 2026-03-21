@@ -47,13 +47,16 @@ export function translateToOpenAI(
 }
 
 function translateModelName(model: string): string {
-  // Subagent requests use a specific model number which Copilot doesn't support
-  if (model.startsWith("claude-sonnet-4-")) {
-    return model.replace(/^claude-sonnet-4-.*/, "claude-sonnet-4")
-  } else if (model.startsWith("claude-opus-")) {
-    return model.replace(/^claude-opus-4-.*/, "claude-opus-4")
+  // Trim whitespace — CMD `set` commands may leave trailing spaces
+  const trimmed = model.trim()
+  // Claude Code may send model names with date suffixes (e.g. claude-sonnet-4-20250414,
+  // claude-haiku-4.5-20250414) which Copilot doesn't recognize.
+  // Strip date suffixes but keep version suffixes like .6 or .5 intact.
+  const stripped = trimmed.replace(/^(claude-\w+-[\d.]+)-\d{8,}$/, "$1")
+  if (stripped !== model) {
+    console.log(`[translateModelName] "${model}" -> "${stripped}"`)
   }
-  return model
+  return stripped
 }
 
 function translateAnthropicMessagesToOpenAI(

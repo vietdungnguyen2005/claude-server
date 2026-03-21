@@ -26,9 +26,11 @@ export async function handleCompletion(c: Context) {
   await checkRateLimit(state)
 
   const anthropicPayload = await c.req.json<AnthropicMessagesPayload>()
+  console.log(`[handler] Incoming model: "${anthropicPayload.model}"`)
   consola.debug("Anthropic request payload:", JSON.stringify(anthropicPayload))
 
   const openAIPayload = translateToOpenAI(anthropicPayload)
+  console.log(`[handler] Translated model: "${openAIPayload.model}"`)
   consola.debug(
     "Translated OpenAI request payload:",
     JSON.stringify(openAIPayload),
