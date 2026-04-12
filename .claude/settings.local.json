@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bun test:*)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''bin/scripts/direct_probe.py''\\).read\\(\\)\\); print\\(''direct_probe.py: OK''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''bin/scripts/burst_probe.py''\\).read\\(\\)\\); print\\(''burst_probe.py: OK''\\)\")"
+    ]
+  }
+}

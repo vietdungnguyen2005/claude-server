@@ -28,6 +28,7 @@ export interface AnthropicMessagesPayload {
 export interface AnthropicTextBlock {
   type: "text"
   text: string
+  cache_control?: { type: string }
 }
 
 export interface AnthropicImageBlock {
@@ -42,8 +43,9 @@ export interface AnthropicImageBlock {
 export interface AnthropicToolResultBlock {
   type: "tool_result"
   tool_use_id: string
-  content: string
+  content: string | Array<AnthropicTextBlock | AnthropicImageBlock>
   is_error?: boolean
+  cache_control?: { type: string }
 }
 
 export interface AnthropicToolUseBlock {
@@ -84,6 +86,7 @@ export interface AnthropicTool {
   name: string
   description?: string
   input_schema: Record<string, unknown>
+  cache_control?: { type: string }
 }
 
 export interface AnthropicResponse {

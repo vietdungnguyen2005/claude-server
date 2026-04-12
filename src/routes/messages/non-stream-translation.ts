@@ -43,6 +43,11 @@ export function translateToOpenAI(
     user: payload.metadata?.user_id,
     tools: translateAnthropicToolsToOpenAI(payload.tools),
     tool_choice: translateAnthropicToolChoiceToOpenAI(payload.tool_choice),
+    // Request usage data in streaming chunks so translated Anthropic events
+    // include accurate input_tokens/output_tokens for Claude Code auto-compact
+    ...(payload.stream && {
+      stream_options: { include_usage: true },
+    }),
   }
 }
 
@@ -52,7 +57,11 @@ function translateModelName(model: string): string {
   // Claude Code may send model names with date suffixes (e.g. claude-sonnet-4-20250414,
   // claude-haiku-4.5-20250414) which Copilot doesn't recognize.
   // Strip date suffixes but keep version suffixes like .6 or .5 intact.
-  const stripped = trimmed.replace(/^(claude-\w+-[\d.]+)-\d{8,}$/, "$1")
+  // Strip trailing date suffix (8+ digits) from Claude model names.
+  // Examples: claude-sonnet-4-20250414 → claude-sonnet-4
+  //           claude-opus-4-5-20250414 → claude-opus-4-5
+  //           claude-opus-4.5-20250414 → claude-opus-4.5
+  const stripped = trimmed.replace(/^(claude-[\w.]+-[\d]+(?:[.-][\d]+)*)-\d{8,}$/, "$1")
   if (stripped !== model) {
     console.log(`[translateModelName] "${model}" -> "${stripped}"`)
   }

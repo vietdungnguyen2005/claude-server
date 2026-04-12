@@ -1,4 +1,4 @@
-import { test, expect, mock } from "bun:test"
+import { test, expect, mock, afterAll } from "bun:test"
 
 import type { ChatCompletionsPayload } from "../src/services/copilot/create-chat-completions"
 
@@ -7,21 +7,30 @@ import { createChatCompletions } from "../src/services/copilot/create-chat-compl
 
 // Mock state
 state.copilotToken = "test-token"
+state.tokenExpiresAt = Math.floor(Date.now() / 1000) + 3600
 state.vsCodeVersion = "1.0.0"
 state.accountType = "individual"
+
+// Save original fetch to restore later
+const originalFetch = globalThis.fetch
 
 // Helper to mock fetch
 const fetchMock = mock(
   (_url: string, opts: { headers: Record<string, string> }) => {
     return {
       ok: true,
+      status: 200,
       json: () => ({ id: "123", object: "chat.completion", choices: [] }),
-      headers: opts.headers,
+      headers: new Headers(opts.headers),
     }
   },
 )
 // @ts-expect-error - Mock fetch doesn't implement all fetch properties
 ;(globalThis as unknown as { fetch: typeof fetch }).fetch = fetchMock
+
+afterAll(() => {
+  globalThis.fetch = originalFetch
+})
 
 test("sets X-Initiator to agent if tool/assistant present", async () => {
   const payload: ChatCompletionsPayload = {
@@ -36,7 +45,7 @@ test("sets X-Initiator to agent if tool/assistant present", async () => {
   const headers = (
     fetchMock.mock.calls[0][1] as { headers: Record<string, string> }
   ).headers
-  expect(headers["X-Initiator"]).toBe("agent")
+  expect(headers["x-initiator"]).toBe("agent")
 })
 
 test("always sets X-Initiator to agent even if only user present", async () => {
@@ -52,5 +61,5 @@ test("always sets X-Initiator to agent even if only user present", async () => {
   const headers = (
     fetchMock.mock.calls[1][1] as { headers: Record<string, string> }
   ).headers
-  expect(headers["X-Initiator"]).toBe("agent")
+  expect(headers["x-initiator"]).toBe("agent")
 })

@@ -1,11 +1,18 @@
-import { copilotBaseUrl, copilotHeaders } from "~/lib/api-config"
+import { apiIndividualBaseUrl, apiIndividualHeaders } from "~/lib/api-config"
 import { HTTPError } from "~/lib/error"
+import { resilientFetch } from "~/lib/resilient-fetch"
 import { state } from "~/lib/state"
 
 export const getModels = async () => {
-  const response = await fetch(`${copilotBaseUrl(state)}/models`, {
-    headers: copilotHeaders(state),
-  })
+  const response = await resilientFetch(
+    `${apiIndividualBaseUrl(state)}/models`,
+    {
+      headers: {
+        ...apiIndividualHeaders(state),
+        "openai-intent": "model-access",
+      },
+    },
+  )
 
   if (!response.ok) throw new HTTPError("Failed to get models", response)
 
@@ -32,7 +39,7 @@ interface ModelSupports {
 
 interface ModelCapabilities {
   family: string
-  limits: ModelLimits
+  limits?: ModelLimits
   object: string
   supports: ModelSupports
   tokenizer: string
@@ -40,7 +47,7 @@ interface ModelCapabilities {
 }
 
 export interface Model {
-  capabilities: ModelCapabilities
+  capabilities?: ModelCapabilities
   id: string
   model_picker_enabled: boolean
   name: string

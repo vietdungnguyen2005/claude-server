@@ -32,14 +32,25 @@ interface QuotaSnapshots {
 }
 
 interface CopilotUsageResponse {
+  login: string
   access_type_sku: string
   analytics_tracking_id: string
-  assigned_date: string
+  assigned_date: string | null
   can_signup_for_limited: boolean
   chat_enabled: boolean
+  copilotignore_enabled: boolean
   copilot_plan: string
+  is_mcp_enabled: boolean
   organization_login_list: Array<unknown>
   organization_list: Array<unknown>
+  restricted_telemetry: boolean
+  endpoints: {
+    api: string
+    "origin-tracker": string
+    proxy: string
+    telemetry: string
+  }
   quota_reset_date: string
   quota_snapshots: QuotaSnapshots
+  quota_reset_date_utc: string
 }

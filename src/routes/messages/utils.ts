@@ -12,5 +12,5 @@ export function mapOpenAIStopReasonToAnthropic(
     tool_calls: "tool_use",
     content_filter: "end_turn",
   } as const
-  return stopReasonMap[finishReason]
+  return stopReasonMap[finishReason] ?? "end_turn"
 }

@@ -16,30 +16,94 @@ const writeGithubToken = (token: string) =>
   fs.writeFile(PATHS.GITHUB_TOKEN_PATH, token)
 
 export const setupCopilotToken = async () => {
-  const { token, refresh_in } = await getCopilotToken()
-  state.copilotToken = token
+  const ms = await refreshToken()
 
   // Display the Copilot token to the screen
   consola.debug("GitHub Copilot Token fetched successfully!")
   if (state.showToken) {
-    consola.info("Copilot token:", token)
+    consola.info("Copilot token:", state.copilotToken)
   }
 
-  const refreshInterval = (refresh_in - 60) * 1000
-  setInterval(async () => {
+  // Fire initial telemetry events (settings snapshot)
+  fireTokenRefreshTelemetry()
+
+  scheduleRefresh(ms)
+}
+
+async function refreshToken(): Promise<number> {
+  const tokenResponse = await getCopilotToken()
+  state.copilotToken = tokenResponse.token
+  state.tokenExpiresAt = tokenResponse.expires_at
+
+  // Extract telemetry-relevant fields
+  state.trackingId = tokenResponse.tracking_id
+  state.telemetryEndpoint = tokenResponse.endpoints?.telemetry
+  state.sku = tokenResponse.sku
+
+  // Parse proxy-ep and api-ep from token claims
+  state.proxyBaseUrl = parseTokenEndpoint(tokenResponse.token, "proxy-ep")
+  state.apiBaseUrl = parseTokenEndpoint(tokenResponse.token, "api-ep")
+
+  const jitter = Math.floor(Math.random() * 60) + 30
+  return Math.max((tokenResponse.refresh_in - jitter) * 1000, 60000)
+}
+
+/**
+ * Extract a named endpoint from the copilot token's semicolon-delimited claims.
+ * Token format: "tid=xxx;exp=xxx;sku=xxx;proxy-ep=host;api-ep=host;..."
+ */
+function parseTokenEndpoint(
+  token: string,
+  claimName: string,
+): string | undefined {
+  try {
+    const regex = new RegExp(`${claimName}=([^;]+)`)
+    const match = token.match(regex)
+    if (match?.[1]) {
+      return `https://${match[1]}`
+    }
+  } catch {
+    // Non-fatal
+  }
+  return undefined
+}
+
+function scheduleRefresh(ms: number) {
+  setTimeout(async () => {
     consola.debug("Refreshing Copilot token")
     try {
-      const { token } = await getCopilotToken()
-      state.copilotToken = token
+      const nextMs = await refreshToken()
       consola.debug("Copilot token refreshed")
       if (state.showToken) {
-        consola.info("Refreshed Copilot token:", token)
+        consola.info("Refreshed Copilot token:", state.copilotToken)
       }
+      // Fire telemetry on token refresh
+      fireTokenRefreshTelemetry()
+      scheduleRefresh(nextMs)
     } catch (error) {
       consola.error("Failed to refresh Copilot token:", error)
-      throw error
+      // Retry after 60s on failure
+      scheduleRefresh(60000)
     }
-  }, refreshInterval)
+  }, ms)
+}
+
+function fireTokenRefreshTelemetry() {
+  if (state.telemetry) {
+    // Dynamically import to avoid circular deps
+    import("~/telemetry")
+      .then(({ onTokenRefresh }) => {
+        onTokenRefresh(state)
+      })
+      .catch(() => {
+        // Non-fatal
+      })
+  }
+}
+
+export function ensureValidToken(): boolean {
+  if (!state.tokenExpiresAt) return false
+  return state.tokenExpiresAt - 300 > Math.floor(Date.now() / 1000)
 }
 
 interface SetupGitHubTokenOptions {

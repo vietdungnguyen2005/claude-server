@@ -12,3 +12,25 @@ node_modules/
 
 # build output
 dist/
+
+# large dump files & analysis scripts (contain secrets/tokens)
+*.dump
+dump1_extracted/
+dump2_extracted/
+bin/
+audit_headers_result.json
+final_verify_output.txt
+proxy.log
+
+# test files that reference real tokens
+tests/dump-ground-truth.test.ts
+tests/dump2-cross-validate.test.ts
+tests/ch2-audit.test.ts
+tests/ch3-oneds-audit.test.ts
+tests/chat-acceptance-audit.test.ts
+tests/ghost-text-audit.test.ts
+tests/github-api-audit.test.ts
+tests/header-audit.test.ts
+tests/telemetry-bugs.test.ts
+tests/session-audit.test.ts
+tests/version-fetch-audit.test.ts

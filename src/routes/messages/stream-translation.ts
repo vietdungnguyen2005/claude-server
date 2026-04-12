@@ -1,6 +1,14 @@
+import {
+  extractHTTPErrorDetails,
+  getAnthropicErrorType,
+  HTTPError,
+  isTokenLimitError,
+  normalizeTokenLimitMessage,
+} from "~/lib/error"
 import { type ChatCompletionChunk } from "~/services/copilot/create-chat-completions"
 
 import {
+  type AnthropicErrorEvent,
   type AnthropicStreamEventData,
   type AnthropicStreamState,
 } from "./anthropic-types"
@@ -31,6 +39,9 @@ export function translateChunkToAnthropicEvents(
   const { delta } = choice
 
   if (!state.messageStartSent) {
+    const msgStartInputTokens =
+      (chunk.usage?.prompt_tokens ?? 0)
+      - (chunk.usage?.prompt_tokens_details?.cached_tokens ?? 0)
     events.push({
       type: "message_start",
       message: {
@@ -42,9 +53,7 @@ export function translateChunkToAnthropicEvents(
         stop_reason: null,
         stop_sequence: null,
         usage: {
-          input_tokens:
-            (chunk.usage?.prompt_tokens ?? 0)
-            - (chunk.usage?.prompt_tokens_details?.cached_tokens ?? 0),
+          input_tokens: msgStartInputTokens,
           output_tokens: 0, // Will be updated in message_delta when finished
           ...(chunk.usage?.prompt_tokens_details?.cached_tokens
             !== undefined && {
@@ -159,15 +168,11 @@ export function translateChunkToAnthropicEvents(
           stop_sequence: null,
         },
         usage: {
-          input_tokens:
-            (chunk.usage?.prompt_tokens ?? 0)
-            - (chunk.usage?.prompt_tokens_details?.cached_tokens ?? 0),
+          // Only output_tokens belongs in message_delta per Anthropic protocol.
+          // input_tokens and cache_read_input_tokens are set in message_start
+          // and should not be repeated here. Claude Code's updateUsage() guards
+          // against zero-overwrites, but omitting them is the correct behavior.
           output_tokens: chunk.usage?.completion_tokens ?? 0,
-          ...(chunk.usage?.prompt_tokens_details?.cached_tokens
-            !== undefined && {
-            cache_read_input_tokens:
-              chunk.usage.prompt_tokens_details.cached_tokens,
-          }),
         },
       },
       {
@@ -179,12 +184,38 @@ export function translateChunkToAnthropicEvents(
   return events
 }
 
-export function translateErrorToAnthropicErrorEvent(): AnthropicStreamEventData {
+export async function translateErrorToAnthropicErrorEvent(
+  error?: unknown,
+): Promise<AnthropicErrorEvent> {
+  if (error instanceof HTTPError) {
+    const { statusCode, errorMessage: rawMessage } =
+      await extractHTTPErrorDetails(error)
+    const errorType = getAnthropicErrorType(statusCode)
+
+    let errorMessage = rawMessage
+    // Normalize token limit errors so Claude Code triggers auto-compact
+    if (statusCode === 400 && isTokenLimitError(errorMessage)) {
+      errorMessage = normalizeTokenLimitMessage(errorMessage)
+    }
+
+    return {
+      type: "error",
+      error: {
+        type: errorType,
+        message:
+          errorMessage || "An unexpected error occurred during streaming.",
+      },
+    }
+  }
+
   return {
     type: "error",
     error: {
       type: "api_error",
-      message: "An unexpected error occurred during streaming.",
+      message:
+        error instanceof Error ?
+          error.message
+        : "An unexpected error occurred during streaming.",
     },
   }
 }

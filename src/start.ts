@@ -7,12 +7,20 @@ import { serve, type ServerHandler } from "srvx"
 import invariant from "tiny-invariant"
 
 import { ensurePaths } from "./lib/paths"
+import { selectPrompt } from "./lib/prompt"
 import { initProxyFromEnv } from "./lib/proxy"
+import { generateSessionId, generateMachineId } from "./lib/session"
 import { generateEnvScript } from "./lib/shell"
 import { state } from "./lib/state"
 import { setupCopilotToken, setupGitHubToken } from "./lib/token"
-import { cacheModels, cacheVSCodeVersion } from "./lib/utils"
+import {
+  cacheModels,
+  cacheVSCodeVersion,
+  cacheCopilotChatVersion,
+  startVersionRefreshInterval,
+} from "./lib/utils"
 import { server } from "./server"
+import { initTelemetry } from "./telemetry"
 
 interface RunServerOptions {
   port: number
@@ -25,6 +33,7 @@ interface RunServerOptions {
   claudeCode: boolean
   showToken: boolean
   proxyEnv: boolean
+  noTelemetry: boolean
 }
 
 export async function runServer(options: RunServerOptions): Promise<void> {
@@ -36,6 +45,9 @@ export async function runServer(options: RunServerOptions): Promise<void> {
     consola.level = 5
     consola.info("Verbose logging enabled")
   }
+
+  state.sessionId = generateSessionId()
+  state.machineId = generateMachineId()
 
   state.accountType = options.accountType
   if (options.accountType !== "individual") {
@@ -49,6 +61,8 @@ export async function runServer(options: RunServerOptions): Promise<void> {
 
   await ensurePaths()
   await cacheVSCodeVersion()
+  await cacheCopilotChatVersion()
+  startVersionRefreshInterval()
 
   if (options.githubToken) {
     state.githubToken = options.githubToken
@@ -58,6 +72,14 @@ export async function runServer(options: RunServerOptions): Promise<void> {
   }
 
   await setupCopilotToken()
+
+  // Initialize telemetry system (must be after token setup for trackingId/sku)
+  if (!options.noTelemetry) {
+    await initTelemetry(state)
+  } else {
+    consola.info("Telemetry disabled via --no-telemetry flag")
+  }
+
   await cacheModels()
 
   consola.info(
@@ -69,20 +91,19 @@ export async function runServer(options: RunServerOptions): Promise<void> {
   if (options.claudeCode) {
     invariant(state.models, "Models should be loaded by now")
 
-    const selectedModel = await consola.prompt(
-      "Select a model to use with Claude Code",
-      {
-        type: "select",
-        options: state.models.data.map((model) => model.id),
-      },
+    const modelOptions = state.models.data.map((model) => ({
+      value: model.id,
+      label: `${model.id} (${model.vendor})`,
+    }))
+
+    const selectedModel = await selectPrompt(
+      "Select a model to use with Claude Code:",
+      modelOptions,
     )
 
-    const selectedSmallModel = await consola.prompt(
-      "Select a small model to use with Claude Code",
-      {
-        type: "select",
-        options: state.models.data.map((model) => model.id),
-      },
+    const selectedSmallModel = await selectPrompt(
+      "Select a small model to use with Claude Code:",
+      modelOptions,
     )
 
     const command = generateEnvScript(
@@ -111,13 +132,13 @@ export async function runServer(options: RunServerOptions): Promise<void> {
   }
 
   consola.box(
-    `🌐 Usage Viewer: https://ericc-ch.github.io/copilot-api?endpoint=${serverUrl}/usage`,
+    `🌐 Dashboard: ${serverUrl}\n🌐 Usage API: ${serverUrl}/usage`,
   )
 
   serve({
     fetch: server.fetch as ServerHandler,
     port: options.port,
-    bun: { idleTimeout: 255 },
+    bun: { idleTimeout: 0 },
   })
 }
 
@@ -185,6 +206,12 @@ export const start = defineCommand({
       default: false,
       description: "Initialize proxy from environment variables",
     },
+    "no-telemetry": {
+      type: "boolean",
+      default: false,
+      description:
+        "Disable all telemetry sending to GitHub/Microsoft endpoints",
+    },
   },
   run({ args }) {
     const rateLimitRaw = args["rate-limit"]
@@ -203,6 +230,7 @@ export const start = defineCommand({
       claudeCode: args["claude-code"],
       showToken: args["show-token"],
       proxyEnv: args["proxy-env"],
+      noTelemetry: args["no-telemetry"],
     })
   },
 })

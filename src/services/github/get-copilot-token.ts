@@ -15,9 +15,17 @@ export const getCopilotToken = async () => {
   return (await response.json()) as GetCopilotTokenResponse
 }
 
-// Trimmed for the sake of simplicity
+// Extended to capture telemetry-relevant fields from token response
 interface GetCopilotTokenResponse {
   expires_at: number
   refresh_in: number
   token: string
+  tracking_id?: string
+  sku?: string
+  endpoints?: {
+    api?: string
+    "origin-tracker"?: string
+    proxy?: string
+    telemetry?: string
+  }
 }

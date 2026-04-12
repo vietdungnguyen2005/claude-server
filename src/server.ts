@@ -14,7 +14,7 @@ export const server = new Hono()
 server.use(logger())
 server.use(cors())
 
-server.get("/", (c) => c.text("Server running"))
+server.get("/", (c) => c.text("Copilot API Server running"))
 
 server.route("/chat/completions", completionRoutes)
 server.route("/models", modelRoutes)
@@ -26,6 +26,9 @@ server.route("/token", tokenRoute)
 server.route("/v1/chat/completions", completionRoutes)
 server.route("/v1/models", modelRoutes)
 server.route("/v1/embeddings", embeddingRoutes)
+
+// Compatibility with tools that use /api/ prefix
+server.route("/api/models", modelRoutes)
 
 // Anthropic compatible endpoints
 server.route("/v1/messages", messageRoutes)
